@@ -6,9 +6,9 @@ heatlake answers this from daily weather station records. Every week it takes NO
 archive on AWS, finds every heatwave at every long-running station in 21 countries, and publishes
 the result as a dashboard.
 
-![Dashboard with synthetic demo data](docs/demo.png)
+![Dashboard real data](docs/heatlake1.png)
+![Interactive report](docs/heatlake1.png)
 
-*The screenshot uses the synthetic data of `make demo`. Run the pipeline to get the real numbers.*
 
 ## How it works
 
