@@ -1,0 +1,14 @@
+version: 2
+
+sources:
+  - name: silver
+    description: Parquet written by the Spark jobs. DuckDB reads the files, Athena the Glue tables.
+    schema: "{{ env_var('HEATLAKE_GLUE_DB', 'heatlake') if target.type == 'athena' else 'silver' }}"
+    config:
+      meta:
+        external_location: "read_parquet('{{ env_var('HEATLAKE_LAKE', '../lake') }}/silver/{name}/*.parquet')"
+    tables:
+      - name: daily_heat
+        description: One row per station and day, May to September, with its threshold and heatwave id.
+      - name: stations
+        description: Station coordinates parsed from ghcnd-stations.txt.

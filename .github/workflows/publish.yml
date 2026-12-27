@@ -1,0 +1,46 @@
+# Runs the real pipeline on NOAA data and publishes the dashboard on GitHub Pages, for free.
+# First: Settings -> Pages -> Source: GitHub Actions.
+name: Publish dashboard
+on:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Reprocess every year
+        type: boolean
+        default: false
+  schedule:
+    - cron: "23 4 2 * *" # monthly
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      HEATLAKE_SPARK_MEMORY: 10g
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "17" }
+      - uses: astral-sh/setup-uv@v7
+      - name: Restore the cleaned years from the last run
+        uses: actions/cache@v6
+        with:
+          path: lake/silver
+          key: silver-${{ hashFiles('heatlake/transforms.py') }}-${{ github.run_id }}
+          restore-keys: silver-${{ hashFiles('heatlake/transforms.py') }}-
+      - run: uv run heatlake run ${{ inputs.full && '--full' || '' }}
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+      - id: deploy
+        uses: actions/deploy-pages@v5

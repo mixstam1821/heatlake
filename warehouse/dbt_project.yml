@@ -1,0 +1,23 @@
+name: heatlake
+version: "1.0"
+profile: heatlake
+model-paths: [models]
+seed-paths: [seeds]
+test-paths: [tests]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  baseline_first: 1961
+  baseline_last: 1990
+  season_days: 153
+  min_season_days: 138   # 90% of the season
+  min_recent_seasons: 5  # of the last 10. Many Greek stations in GHCN-Daily end in 2022
+
+models:
+  heatlake:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

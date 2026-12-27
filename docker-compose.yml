@@ -1,0 +1,56 @@
+# Airflow for one developer's machine: http://localhost:8087, no login.
+# `airflow standalone` runs the scheduler, API server and DAG processor in a single container.
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow   # only reachable inside this compose network
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 10
+
+  airflow:
+    build: .
+    image: heatlake
+    command: standalone
+    user: "${AIRFLOW_UID:-50000}:0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8087:8080"
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+      PYTHONPATH: /opt/heatlake
+      DBT_TARGET_PATH: /tmp/dbt/target
+      DBT_LOG_PATH: /tmp/dbt/logs
+      HEATLAKE_SITE: /data/site
+      HEATLAKE_TARGET: ${HEATLAKE_TARGET:-local}
+      HEATLAKE_LAKE: ${HEATLAKE_LAKE:-/data/lake}
+      HEATLAKE_COUNTRIES: ${HEATLAKE_COUNTRIES:-}
+      HEATLAKE_BASELINE: ${HEATLAKE_BASELINE:-}
+      HEATLAKE_SPARK_MEMORY: ${HEATLAKE_SPARK_MEMORY:-4g}
+      # Only for HEATLAKE_TARGET=aws
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_PROFILE: ${AWS_PROFILE:-default}
+      AWS_SHARED_CREDENTIALS_FILE: /aws/credentials
+      AWS_CONFIG_FILE: /aws/config
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - ./heatlake:/opt/heatlake/heatlake:ro
+      - ./warehouse:/opt/heatlake/warehouse:ro
+      - ./lake:/data/lake
+      - ./site:/data/site
+      - ${AWS_DIR:-./.aws-empty}:/aws:ro
+
+volumes:
+  postgres:

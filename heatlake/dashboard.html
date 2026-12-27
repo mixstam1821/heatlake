@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mediterranean heatwaves since 1961</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"
+  integrity="sha384-C2iskrW/uPW46KzOjrvJIQo4YkV8lkD+QS0CrDN18IIPIpT/g2USu8bTP3nvmIAD" crossorigin="anonymous"></script>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f6f6f4; --card: #ffffff; --ink: #191919; --muted: #666666; --line: #e4e4e1;
+  --land: #ecebe7; --up: #dc3c3d; --down: #257de0; --mid: #c9c9c6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111111; --card: #191919; --ink: #efefef; --muted: #9c9c9c; --line: #303030;
+    --land: #2a2a2a; --up: #eb6263; --down: #338ced; --mid: #6a6a6a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1160px; margin: 0 auto; padding: 32px 20px 48px; }
+h1 { font-size: clamp(24px, 4vw, 34px); line-height: 1.2; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 16px; margin: 0; }
+p { margin: 0; max-width: 70ch; }
+.muted { color: var(--muted); }
+.demo { background: #fbb315; color: #191919; padding: 10px 14px; border-radius: 8px;
+  margin-bottom: 20px; font-weight: 600; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px;
+  margin: 24px 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px;
+  min-width: 0; }
+.tile b { display: block; font-size: 28px; line-height: 1.2; }
+.filter { display: flex; gap: 10px; align-items: center; margin: 0 0 12px; }
+select { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 10px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.wide { grid-column: 1 / -1; }
+.chart { height: 330px; margin-top: 8px; }
+#map, #station { height: 430px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin-top: 10px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line);
+  white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; font-size: 13px; }
+.num { text-align: right; }
+details { margin-top: 10px; }
+footer { margin-top: 28px; font-size: 13px; }
+footer p + p { margin-top: 8px; }
+a { color: inherit; }
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="demo" id="demo" hidden>Synthetic demo data. These numbers are invented to test the pipeline.</div>
+  <h1 id="headline"></h1>
+  <p class="muted" id="intro"></p>
+  <section class="tiles" id="tiles"></section>
+
+  <div class="filter">
+    <label for="area">Show</label>
+    <select id="area"></select>
+  </div>
+
+  <div class="grid">
+    <section class="card wide">
+      <h2>Heatwave days per summer, difference from normal</h2>
+      <p class="muted" id="timelineNote"></p>
+      <div class="chart" id="timeline"></div>
+      <details><summary>Show as table</summary><div class="scroll"><table id="timelineTable"></table></div></details>
+    </section>
+    <section class="card">
+      <h2>Change at each station</h2>
+      <p class="muted">Extra heatwave days per summer. Select a dot for its history.</p>
+      <div class="chart" id="map"></div>
+    </section>
+    <section class="card">
+      <h2 id="stationName"></h2>
+      <p class="muted" id="stationNote"></p>
+      <div class="chart" id="station"></div>
+    </section>
+    <section class="card wide">
+      <h2>Most severe heatwaves on record</h2>
+      <p class="muted">Severity adds up the degrees above the station's threshold on each day.</p>
+      <div class="scroll"><table id="heatwaves"></table></div>
+    </section>
+  </div>
+
+  <footer class="muted">
+    <p>A heatwave is 3 or more days in a row with a maximum temperature above the station's own
+      90th percentile for that time of year. The threshold uses <span class="base"></span> data and a 15-day
+      window. Seasons run from May to September and need 90% of their days. Station data is not
+      homogenised, so a single station can also reflect a move or urban growth.</p>
+    <p>Data: <a href="https://registry.opendata.aws/noaa-ghcn/">NOAA GHCN-Daily</a> on AWS Open Data.
+      Borders: Natural Earth. Updated <span id="updated"></span>.</p>
+  </footer>
+</main>
+<script>
+const D = /*DATA*/null;
+const BASEMAP = /*BASEMAP*/null;
+const ALL = "All countries";
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
+const signed = x => (x > 0 ? "+" : x < 0 ? "\u2212" : "") + Math.abs(x).toFixed(1);
+const esc = s => { const e = document.createElement("i"); e.textContent = s; return e.innerHTML; };
+
+let area = ALL;
+let selected = D.stations.reduce((a, b) => b.change_heatwave_days > a.change_heatwave_days ? b : a);
+const inArea = row => area === ALL || row.country_name === area;
+
+function table(el, head, rows) {
+  // head: [label, isNumber]
+  el.replaceChildren();
+  const add = (parent, tag, text, num) => {
+    const c = document.createElement(tag);
+    if (text !== undefined) c.textContent = text;
+    if (num) c.className = "num";
+    return parent.appendChild(c);
+  };
+  const h = add(add(el, "thead"), "tr");
+  head.forEach(([label, num]) => add(h, "th", label, num));
+  const body = add(el, "tbody");
+  rows.forEach(r => { const tr = add(body, "tr"); r.forEach((v, i) => add(tr, "td", v, head[i][1])); });
+}
+
+function summary() {
+  const s = D.stations;
+  const before = mean(s.map(x => x.baseline_heatwave_days));
+  const now = mean(s.map(x => x.recent_heatwave_days));
+  const recent = `${s[0].recent_first}\u2013${s[0].recent_last}`;
+  $("headline").textContent = now > before
+    ? `Mediterranean summers now bring ${now.toFixed(0)} heatwave days, up from ${before.toFixed(0)}`
+    : `Mediterranean summers bring ${now.toFixed(0)} heatwave days, against ${before.toFixed(0)} before`;
+  $("intro").textContent = `Average per station, ${recent} against ${D.baseline}, from daily weather station records.`;
+  const nights = s.filter(x => x.baseline_tropical_nights !== null && x.recent_tropical_nights !== null);
+  const tiles = [
+    [signed(now - before), "more heatwave days per summer"],
+    [Math.round(100 * s.filter(x => x.change_heatwave_days > 0).length / s.length) + "%", "of stations have more than before"],
+    [nights.length ? signed(mean(nights.map(x => x.recent_tropical_nights - x.baseline_tropical_nights))) : "n/a",
+      "tropical nights per summer (20\u00a0\u00b0C or warmer)"],
+    [s.length, `stations in ${new Set(s.map(x => x.country_name)).size} countries`],
+  ];
+  if (now <= before) tiles[0][1] = "change in heatwave days per summer";
+  $("tiles").innerHTML = tiles.map(([v, l]) => `<div class="card tile"><b>${esc(v)}</b><span class="muted">${esc(l)}</span></div>`).join("");
+}
+
+echarts.registerMap("med", BASEMAP);
+const charts = Object.fromEntries(["timeline", "map", "station"].map(id => [id, echarts.init($(id), null, { renderer: "svg" })]));
+const tooltip = () => ({ backgroundColor: css("--card"), borderColor: css("--line"), textStyle: { color: css("--ink"), fontSize: 13 } });
+const axes = (years, name) => ({
+  grid: { left: 8, right: 8, top: 30, bottom: 4, containLabel: true },
+  textStyle: { fontFamily: "inherit" },
+  xAxis: { type: "category", data: years, axisTick: { show: false }, axisLine: { show: false, onZero: false },
+    axisLabel: { color: css("--muted"), interval: (i, v) => v % 10 === 0 } },
+  yAxis: { type: "value", name, nameTextStyle: { color: css("--muted"), align: "left" }, minInterval: 1,
+    axisLabel: { color: css("--muted") }, splitLine: { lineStyle: { color: css("--line") } } },
+});
+
+function drawTimeline() {
+  const rows = D.timeline.filter(r => r.area === area);
+  const by = new Map(rows.map(r => [r.season, r]));
+  const years = Array.from({ length: D.last_season - D.first_season + 1 }, (_, i) => D.first_season + i);
+  $("timelineNote").textContent = `${area}. Normal is each station's ${D.baseline} average.`;
+  charts.timeline.setOption({
+    ...axes(years, "days"),
+    tooltip: { ...tooltip(), trigger: "axis", axisPointer: { type: "shadow" }, formatter: ([p]) => {
+      const r = by.get(+p.name);
+      return r ? `${p.name}<br><b>${signed(r.heatwave_days_anomaly)} days</b><br>${r.stations} station${r.stations === 1 ? "" : "s"}` : `${p.name}<br>No data`;
+    } },
+    series: [{ type: "bar", barCategoryGap: "22%", data: years.map(y => {
+      const v = by.get(y)?.heatwave_days_anomaly ?? null;
+      return { value: v, itemStyle: { color: css(v > 0 ? "--up" : "--down"), borderRadius: v > 0 ? [3, 3, 0, 0] : [0, 0, 3, 3] } };
+    }) }],
+  }, true);
+  table($("timelineTable"), [["Season"], ["Difference, days", 1], ["Stations", 1]],
+    rows.map(r => [r.season, signed(r.heatwave_days_anomaly), r.stations]).reverse());
+}
+
+function drawMap() {
+  const shown = D.stations.filter(inArea);
+  const sizes = D.stations.map(s => Math.abs(s.change_heatwave_days)).sort((a, b) => a - b);
+  // Scale to the 95th percentile so that one odd station does not wash out the rest.
+  const limit = Math.max(5, Math.ceil(sizes[Math.floor(0.95 * (sizes.length - 1))]));
+  const point = s => ({ name: s.station_name, value: [s.longitude, s.latitude, s.change_heatwave_days], id: s.station_id });
+  const radius = shown.length > 300 ? 8 : 12;
+  charts.map.setOption({
+    textStyle: { fontFamily: "inherit" },
+    tooltip: { ...tooltip(), formatter: p => p.data?.id ? `${esc(p.name)}<br><b>${signed(p.value[2])} days</b>` : "" },
+    geo: { map: "med", roam: true, boundingCoords: [[-10, 47.5], [37, 29]], top: 0, bottom: 46, left: 0, right: 0,
+      scaleLimit: { min: 1, max: 12 }, silent: true, itemStyle: { areaColor: css("--land"), borderColor: css("--card"), borderWidth: 1 } },
+    visualMap: { min: -limit, max: limit, dimension: 2, seriesIndex: 0, calculable: false, orient: "horizontal", left: "center", bottom: 0,
+      itemWidth: 10, itemHeight: 150, text: [`+${limit} days`, `\u2212${limit}`], textStyle: { color: css("--muted") },
+      inRange: { color: [css("--down"), css("--mid"), css("--up")] } },
+    series: [
+      { type: "scatter", coordinateSystem: "geo", symbolSize: radius, cursor: "pointer", data: shown.map(point),
+        itemStyle: { opacity: 1, borderColor: css("--card"), borderWidth: 1 } },
+      { type: "scatter", coordinateSystem: "geo", symbolSize: radius + 8, silent: true, z: 5, data: inArea(selected) ? [point(selected)] : [],
+        itemStyle: { color: "transparent", borderColor: css("--ink"), borderWidth: 2 } },
+    ],
+  }, true);
+}
+
+function drawStation() {
+  const values = D.history[selected.station_id];
+  const years = values.map((_, i) => D.first_season + i);
+  $("stationName").textContent = `${selected.station_name}, ${selected.country_name}`;
+  $("stationNote").textContent = `Heatwave days per summer: ${selected.baseline_heatwave_days.toFixed(1)} in ${D.baseline}, ` +
+    `${selected.recent_heatwave_days.toFixed(1)} in ${selected.recent_first}\u2013${selected.recent_last}.`;
+  charts.station.setOption({
+    ...axes(years, "days"),
+    tooltip: { ...tooltip(), trigger: "axis", axisPointer: { type: "shadow" }, formatter: ([p]) =>
+      `${p.name}<br>${p.value == null ? "Too few observations" : `<b>${p.value} heatwave days</b>`}` },
+    series: [{ type: "bar", barCategoryGap: "22%", data: values, itemStyle: { color: css("--up"), borderRadius: [3, 3, 0, 0] } }],
+  }, true);
+}
+
+function drawHeatwaves() {
+  table($("heatwaves"), [["Station"], ["Country"], ["Started"], ["Days", 1], ["Peak, \u00b0C", 1], ["Severity, \u00b0C\u00b7days", 1]],
+    D.heatwaves.filter(inArea).slice(0, 10).map(h => [h.station_name, h.country_name, h.started_on, h.duration_days, h.peak_tmax.toFixed(1), h.severity.toFixed(1)]));
+}
+
+function draw() { drawTimeline(); drawMap(); drawStation(); drawHeatwaves(); }
+
+$("demo").hidden = !D.demo;
+$("updated").textContent = D.updated;
+document.querySelectorAll(".base").forEach(e => { e.textContent = D.baseline; });
+[ALL, ...new Set(D.stations.map(s => s.country_name).sort())].forEach(a => $("area").add(new Option(a, a)));
+$("area").onchange = e => {
+  area = e.target.value;
+  if (!inArea(selected)) selected = D.stations.filter(inArea).reduce((a, b) => b.change_heatwave_days > a.change_heatwave_days ? b : a);
+  draw();
+};
+charts.map.on("click", p => {
+  if (!p.data?.id) return;
+  selected = D.stations.find(s => s.station_id === p.data.id);
+  drawMap(); drawStation();
+});
+addEventListener("resize", () => Object.values(charts).forEach(c => c.resize()));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+summary();
+draw();
+</script>
+</body>
+</html>

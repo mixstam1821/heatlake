@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: dim_station
+    description: Stations with enough data in the baseline period.
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+      - name: latitude
+        data_tests: [not_null]
+      - name: longitude
+        data_tests: [not_null]
+
+  - name: fct_heatwave
+    description: One row per heatwave (3 or more hot days in a row).
+    columns:
+      - name: heatwave_id
+        data_tests: [unique, not_null]
+      - name: station_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_id
+
+  - name: fct_station_season
+    description: Heat indices per station and season, May to September.
+    columns:
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_id
+
+  - name: mart_station_change
+    description: Last 10 seasons against the baseline. Feeds the dashboard map.
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+      - name: change_heatwave_days
+        data_tests: [not_null]
+
+  - name: mart_country_season
+    description: Yearly anomaly per country and for the region. Feeds the dashboard timeline.
+    columns:
+      - name: heatwave_days_anomaly
+        data_tests: [not_null]

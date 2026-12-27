@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+lake/
+lake-demo/
+site/
+warehouse/target/
+warehouse/logs/
+warehouse/.user.yml
+.env
+.aws-empty/
+infra/.terraform/
+infra/*.tfstate*
+infra/*.tfvars

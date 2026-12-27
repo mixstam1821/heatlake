@@ -1,0 +1,10 @@
+.git
+.venv
+lake
+lake-demo
+site
+infra
+**/__pycache__
+warehouse/target
+warehouse/logs
+.env
