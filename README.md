@@ -7,6 +7,7 @@ archive on AWS, finds every heatwave at every long-running station in 21 countri
 the result as a dashboard.
 
 ![Dashboard real data](docs/heatlake1.png)
+
 Interactive report: https://mixstam1821.github.io/heatlake/
 
 
